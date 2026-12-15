@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2e3350">
+<link rel="icon" href="data:,">
+<title>Nuvem de ideias</title>
+<style>
+  :root {
+    --bg: #f6f5f1; --card: #ffffff; --text: #1c1c1e; --muted: #6a6a70; --line: #e3e1da;
+    --accent: #1f4fd1; --accent-soft: #e8eefc; --ok: #167a3a; --ok-soft: #e5f4ea;
+    --bad: #b3261e; --bad-soft: #fbe9e7; --warn: #8a5a00; --warn-soft: #fff3d6;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+         background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+  button { font: inherit; cursor: pointer; border: 0; border-radius: 10px; }
+  button:disabled { opacity: .5; cursor: default; }
+  input[type=text], input[type=password] { font: inherit; width: 100%; padding: 14px 16px; border: 1.5px solid var(--line);
+         border-radius: 12px; background: #fff; color: var(--text); outline: none; }
+  input[type=text]:focus, input[type=password]:focus { border-color: var(--accent); }
+  .cartao { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 22px; }
+  .btn { background: var(--accent); color: #fff; padding: 12px 20px; font-weight: 600; }
+  .btn-sec { background: #efeee9; color: var(--text); padding: 8px 14px; font-weight: 600; }
+  .msg { min-height: 1.4em; margin: 12px 0 0; font-weight: 500; }
+  .msg.ok { color: var(--ok); } .msg.erro { color: var(--bad); }
+  [hidden] { display: none !important; }
+
+  /* ---------- Participar ---------- */
+  .part { max-width: 560px; margin: 0 auto; padding: 22px 14px 40px; display: grid; gap: 14px; position: relative; z-index: 1; }
+  .etiqueta { margin: 0 0 6px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .part h1 { margin: 0 0 16px; font-size: 24px; line-height: 1.2; }
+  .linha { display: flex; gap: 10px; align-items: center; }
+  .part form .linha { margin-top: 10px; justify-content: space-between; }
+  #p-contador { color: var(--muted); font-size: 14px; }
+  .part h2 { margin: 0 0 10px; font-size: 16px; }
+  #p-minhas { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  #p-minhas li { background: var(--accent-soft); color: var(--accent); padding: 6px 12px; border-radius: 999px; font-weight: 500; }
+  .rodape { color: var(--muted); font-size: 14px; text-align: center; margin: 0; line-height: 1.5; }
+  .fechado { background: var(--warn-soft); color: var(--warn); padding: 12px 14px; border-radius: 12px; font-weight: 600; }
+  .p-nuvem-cab { display: flex; justify-content: space-between; align-items: baseline; margin: 2px 6px 6px;
+                 font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  #p-total { text-transform: none; letter-spacing: 0; font-weight: 600; }
+  #p-nuvem { height: min(60vh, 520px); min-height: 280px; border: 1px dashed var(--line); border-radius: 18px; }
+
+  /* ---------- Nuvem (ecrã e telemóvel) ---------- */
+  .nuvem { position: relative; overflow: hidden; }
+  .nuvem-vazia { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 0 16px;
+                 color: var(--muted); font-size: clamp(16px, 2vw, 28px); margin: 0; }
+  .palavra { position: absolute; left: 0; top: 0; white-space: nowrap; line-height: 1; font-weight: 700;
+             transition: transform .7s cubic-bezier(.2,.8,.2,1), font-size .7s cubic-bezier(.2,.8,.2,1), opacity .6s; will-change: transform; }
+  .palavra.nova { opacity: 0; }
+  #medidor { position: absolute; left: -9999px; top: 0; visibility: hidden; white-space: nowrap; line-height: 1; font-weight: 700; font-size: 100px; }
+
+  /* ---------- Imagem de fundo (ecrã e telemóvel; só se existir o ficheiro "Fundo") ---------- */
+  #fundo { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0; transition: opacity 1.2s;
+           background-repeat: no-repeat; background-size: cover; background-position: center bottom; }
+  body.com-fundo { background: #2e3350; }
+  body.com-fundo #fundo { opacity: .25; }
+  body.com-fundo #e-pergunta { color: #f4ede2; }
+  body.com-fundo #e-rodape, body.com-fundo .nuvem-vazia, body.com-fundo .p-nuvem-cab, body.com-fundo .rodape { color: #cfc8ec; }
+  body.com-fundo #p-nuvem { border-color: rgba(207, 200, 236, .28); }
+  body.com-fundo .palavra { text-shadow: 0 2px 14px rgba(18, 20, 38, .6); }
+
+</style>
+</head>
+<body>
+<div id="fundo" aria-hidden="true"></div>
+<span id="medidor" aria-hidden="true"></span>
+
+<main id="vista-participar" class="part">
+  <div class="cartao">
+    <p class="etiqueta">Nuvem de ideias</p>
+    <h1 id="p-pergunta"></h1>
+    <p id="p-fechado" class="fechado" hidden>As respostas estão fechadas de momento.</p>
+    <form id="p-form" autocomplete="off">
+      <input type="text" id="p-resposta" placeholder="Escreve a tua resposta…" aria-label="Resposta">
+      <div class="linha">
+        <span id="p-contador"></span>
+        <button class="btn" id="p-enviar" type="submit">Enviar</button>
+      </div>
+    </form>
+    <p id="p-msg" class="msg" role="status"></p>
+  </div>
+  <section aria-label="Nuvem de respostas">
+    <div class="p-nuvem-cab"><span>A nuvem</span><span id="p-total"></span></div>
+    <div id="p-nuvem" class="nuvem"><p id="p-vazio" class="nuvem-vazia">Ainda não há respostas na nuvem.</p></div>
+  </section>
+  <div class="cartao" id="p-minhas-caixa" hidden>
+    <h2>As tuas respostas</h2>
+    <ul id="p-minhas"></ul>
+  </div>
+  <p class="rodape">Podes enviar várias respostas diferentes, mas cada uma só conta uma vez.<br>
+    As respostas aparecem na nuvem depois de serem aprovadas.</p>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+
+  // ---------- utilitários ----------
+  function lerLocal(chave, padrao) {
+    try { const v = localStorage.getItem(chave); return v ? JSON.parse(v) : padrao; } catch (e) { return padrao; }
+  }
+  function gravarLocal(chave, valor) {
+    try { localStorage.setItem(chave, JSON.stringify(valor)); } catch (e) {}
+  }
+  function limpar(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
+  function normalizar(s) {
+    return limpar(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      .replace(/^[\s.,;:!?¡¿"'«»()\-]+|[\s.,;:!?¡¿"'«»()\-]+$/g, '').trim();
+  }
+  let idMemoria = null;
+  function idDispositivo() {
+    const novo = () => 'd-' + (window.crypto && crypto.randomUUID ? crypto.randomUUID()
+      : Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2));
+    try {
+      let id = localStorage.getItem('nuvem-dispositivo');
+      if (!id) { id = novo(); localStorage.setItem('nuvem-dispositivo', id); }
+      return id;
+    } catch (e) {
+      if (!idMemoria) idMemoria = novo();
+      return idMemoria;
+    }
+  }
+
+  const CORES = ['#1f4fd1', '#d0306b', '#14804a', '#d4560f', '#6b3fd4', '#0b7f99', '#a66a00', '#c22f2f', '#2b6b4f', '#8a3fa0'];
+  // Cores claras para quando há imagem de fundo escura (tons da imagem: creme, salmão, lilás...)
+  const CORES_FUNDO = ['#f4ede2', '#f0a29d', '#d6cdf5', '#f6c978', '#a3dcc6', '#a2c6f2', '#f5b8d3', '#ffffff', '#e9c4a6', '#bfe3ef'];
+  let temFundo = false;
+  function aplicarFundo(url) {
+    if (typeof url !== 'string' || url.indexOf('data:image/') !== 0) return;
+    $('fundo').style.backgroundImage = 'url("' + url + '")';
+    document.body.classList.add('com-fundo');
+    temFundo = true;
+  }
+  function hash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; }
+  const corDe = (k) => { const p = temFundo ? CORES_FUNDO : CORES; return p[hash(k) % p.length]; };
+  const medidas = new Map(); // texto -> tamanho a 100px
+  function medir(t) {
+    if (!medidas.has(t)) {
+      const medidor = $('medidor');
+      medidor.textContent = t;
+      const r = medidor.getBoundingClientRect();
+      medidas.set(t, { w: r.width, h: r.height });
+    }
+    return medidas.get(t);
+  }
+  function colide(a, lista) {
+    for (let i = 0; i < lista.length; i++) {
+      const b = lista[i];
+      if (a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y) return true;
+    }
+    return false;
+  }
+  // Coloca as palavras numa espiral a partir do centro; devolve null se não couberem.
+  function arrumar(itens, W, H, escala, parcial, obst) {
+    const colocados = obst.slice(), res = [];
+    const passoRaio = Math.max(4, Math.min(W, H) / 90) / (2 * Math.PI);
+    const rMax = Math.hypot(W, H) / 2 + 10;
+    const ax = Math.max(1, W / H), ay = Math.max(1, H / W);
+    for (const it of itens) {
+      const fs = it.peso * escala;
+      const m = medir(it.t);
+      const gx = fs * 0.32, gy = fs * 0.12;
+      const w = m.w * fs / 100 + gx, h = m.h * fs / 100 + gy;
+      let ok = null, ang = 0, r = 0;
+      while (r <= rMax) {
+        const x = W / 2 + r * Math.cos(ang) * ax - w / 2;
+        const y = H / 2 + r * Math.sin(ang) * ay - h / 2;
+        if (x >= 0 && y >= 0 && x + w <= W && y + h <= H) {
+          const rect = { x: x, y: y, w: w, h: h };
+          if (!colide(rect, colocados)) { ok = rect; break; }
+        }
+        const dAng = Math.min(0.35, 9 / Math.max(r * Math.max(ax, ay), 1));
+        ang += dAng; r = passoRaio * ang;
+      }
+      if (!ok) { if (parcial) continue; return null; }
+      colocados.push(ok);
+      res.push({ it: it, fs: fs, x: ok.x + gx / 2, y: ok.y + gy / 2 });
+    }
+    return res;
+  }
+  // caixa: onde ficam as palavras; vazio: mensagem quando não há nada; obstaculos(): zonas a evitar (ex.: QR)
+  function criarNuvem(caixa, vazio, obstaculos) {
+    const spans = new Map(); // chave normalizada -> <span>
+    let palavras = [];
+    function desenhar() {
+      vazio.hidden = palavras.length > 0;
+      const W = caixa.clientWidth, H = caixa.clientHeight;
+      const vivos = new Set();
+      if (palavras.length && W > 50 && H > 50) {
+        const maxN = Math.max.apply(null, palavras.map((p) => p.n));
+        const fsMax = Math.min(H * 0.3, W * 0.15);
+        // Tamanho cresce com o nº de pessoas; com poucas respostas a diferença é mais suave.
+        const itens = palavras.slice()
+          .sort((a, b) => b.n - a.n || a.o - b.o)
+          .map((p) => ({ k: p.k, t: p.t, peso: 0.3 + 0.7 * Math.pow((p.n - 1) / Math.max(maxN - 1, 4), 0.65) }));
+        const obst = obstaculos ? obstaculos() : [];
+        let escala = fsMax / itens[0].peso, pos = null;
+        const minimo = escala * 0.08;
+        while (escala > minimo) {
+          pos = arrumar(itens, W, H, escala, false, obst);
+          if (pos) break;
+          escala *= 0.9;
+        }
+        if (!pos) pos = arrumar(itens, W, H, escala, true, obst);
+
+        for (const p of pos) {
+          let s = spans.get(p.it.k);
+          const novo = !s;
+          if (novo) {
+            s = document.createElement('span');
+            s.className = 'palavra nova';
+            s.style.color = corDe(p.it.k);
+            s.style.transition = 'none';
+            caixa.appendChild(s);
+            spans.set(p.it.k, s);
+          }
+          s.textContent = p.it.t;
+          s.style.fontSize = p.fs.toFixed(1) + 'px';
+          s.style.transform = 'translate(' + p.x.toFixed(1) + 'px,' + p.y.toFixed(1) + 'px)';
+          if (novo) { void s.offsetWidth; s.style.transition = ''; s.classList.remove('nova'); }
+          vivos.add(p.it.k);
+        }
+      }
+      for (const [k, s] of spans) {
+        if (!vivos.has(k)) { s.remove(); spans.delete(k); }
+      }
+    }
+    let t = null;
+    window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(desenhar, 200); });
+    return { mostrar(p) { palavras = p || []; desenhar(); }, desenhar: desenhar };
+  }
+  const totalTexto = (palavras) => {
+    const total = palavras.reduce((s, p) => s + p.n, 0);
+    return total ? total + (total === 1 ? ' resposta' : ' respostas') : '';
+  };
+
+  // =====================================================================
+  // LIGAÇÃO AO SCRIPT (Google Apps Script) — pedidos sem sessão Google
+  // =====================================================================
+  const API = (function () {
+    const q = new URLSearchParams(location.search).get('api');
+    if (q && /^http:\/\/localhost(:\d+)?\//.test(q)) return q; // só para testes
+    return 'https://script.google.com/macros/s/AKfycbyY4DBqhGOUDdqlkKzmrIWu_Wnh6I-jrG2Garl9g4LJUeTFXJh0q8hfvr_mKVGRGgfn/exec';
+  })();
+  const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function api(params, tentativas) {
+    tentativas = tentativas || 3;
+    const url = API + (API.indexOf('?') >= 0 ? '&' : '?') + new URLSearchParams(params).toString();
+    let erro;
+    for (let i = 0; i < tentativas; i++) {
+      try {
+        const r = await fetch(url, { cache: 'no-store', credentials: 'omit' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const d = await r.json();
+        if (d && d.erro) throw new Error(d.erro);
+        return d;
+      } catch (e) {
+        erro = e;
+        if (i < tentativas - 1) await esperar(800 * (i + 1) + Math.random() * 1200);
+      }
+    }
+    throw erro;
+  }
+
+  // =====================================================================
+  // PÁGINA PARA RESPONDER (com a nuvem por baixo)
+  // =====================================================================
+  function iniciar() {
+    const input = $('p-resposta'), botao = $('p-enviar'), msg = $('p-msg');
+    let maxCar = 50, ronda = null, chaveMinhas = null, minhas = [];
+    let pronto = false, fechado = false;
+
+    const contador = () => { $('p-contador').textContent = input.value.length + ' / ' + maxCar; };
+    const mostrarMsg = (texto, tipo) => { msg.textContent = texto; msg.className = 'msg' + (tipo ? ' ' + tipo : ''); };
+    const desenharMinhas = () => {
+      const ul = $('p-minhas');
+      ul.textContent = '';
+      minhas.forEach((m) => { const li = document.createElement('li'); li.textContent = m.t; ul.appendChild(li); });
+      $('p-minhas-caixa').hidden = minhas.length === 0;
+    };
+    const aplicarEstado = () => {
+      $('p-fechado').hidden = !(pronto && fechado);
+      input.disabled = !pronto || fechado;
+      botao.disabled = !pronto || fechado;
+    };
+    const mudarRonda = (r) => {
+      ronda = r; chaveMinhas = 'nuvem-minhas-' + r; minhas = lerLocal(chaveMinhas, []); desenharMinhas();
+    };
+
+    // A nuvem atualiza de 12 a 18 s (só com a página visível), para 200 telemóveis não sobrecarregarem o Google.
+    const nuvem = criarNuvem($('p-nuvem'), $('p-vazio'), null);
+    let ultimo = '', aCarregar = false, timer = null;
+    function aplicarNuvem(d) {
+      const j = JSON.stringify(d);
+      if (j === ultimo) return;
+      ultimo = j;
+      $('p-pergunta').textContent = d.pergunta;
+      if (fechado !== !d.aberto) { fechado = !d.aberto; aplicarEstado(); }
+      if (d.ronda && d.ronda !== ronda) mudarRonda(d.ronda);
+      $('p-total').textContent = totalTexto(d.palavras);
+      nuvem.mostrar(d.palavras);
+    }
+    async function atualizarNuvem() {
+      if (aCarregar || !pronto) return;
+      aCarregar = true;
+      try { aplicarNuvem(await api({ api: 'nuvem' }, 1)); } catch (e) { /* tenta no próximo ciclo */ }
+      finally { aCarregar = false; }
+    }
+    function agendar() {
+      clearTimeout(timer);
+      timer = setTimeout(async () => { if (!document.hidden) await atualizarNuvem(); agendar(); }, 12000 + Math.random() * 6000);
+    }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && pronto) { atualizarNuvem(); agendar(); } });
+
+    async function carregar() {
+      try {
+        const d = await api({ api: 'inicio' });
+        aplicarFundo(d.fundo);
+        maxCar = d.config.maxCaracteres || 50;
+        input.maxLength = maxCar;
+        mudarRonda(d.config.ronda);
+        fechado = !d.config.aberto;
+        pronto = true;
+        aplicarEstado(); contador();
+        if (msg.classList.contains('erro')) mostrarMsg('');
+        aplicarNuvem(d.nuvem);
+        agendar();
+      } catch (e) {
+        $('p-pergunta').textContent = 'Não foi possível ligar.';
+        mostrarMsg('Verifica a ligação à internet. A tentar outra vez…', 'erro');
+        setTimeout(carregar, 5000);
+      }
+    }
+
+    input.addEventListener('input', contador);
+    $('p-pergunta').textContent = 'A carregar…';
+    contador(); aplicarEstado();
+    carregar();
+
+    $('p-form').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      if (!pronto || fechado) return;
+      const texto = limpar(input.value);
+      const k = normalizar(texto);
+      if (!k) { mostrarMsg('Escreve alguma coisa primeiro.', 'erro'); return; }
+      if (minhas.some((m) => m.k === k)) { mostrarMsg('Já enviaste esta resposta.', 'erro'); return; }
+      botao.disabled = true;
+      mostrarMsg('A enviar…');
+      try {
+        const r = await api({ api: 'submeter', texto: texto, dispositivo: idDispositivo() });
+        if (r.ok || r.repetida) {
+          if (!minhas.some((m) => m.k === k)) { minhas.unshift({ t: texto, k: k }); gravarLocal(chaveMinhas, minhas); }
+          desenharMinhas();
+        }
+        if (r.ok) input.value = '';
+        if (r.fechado) { fechado = true; }
+        if (r.ok && r.estado === 'aprovada') atualizarNuvem();
+        mostrarMsg(r.msg, r.ok ? 'ok' : 'erro');
+      } catch (err) {
+        mostrarMsg('Não foi possível enviar. Verifica a ligação e tenta outra vez.', 'erro');
+      } finally {
+        aplicarEstado();
+        contador();
+      }
+    });
+  }
+
+  iniciar();
+})();
+</script>
+</body>
+</html>
