@@ -61,8 +61,22 @@
                  color: var(--lilas-texto); font-size: clamp(16px, 2vw, 28px); font-weight: 500; margin: 0; }
   .palavra { position: absolute; left: 0; top: 0; white-space: nowrap; line-height: 1; font-weight: 700;
              text-shadow: 0 2px 14px rgba(18, 20, 38, .45);
-             transition: transform .7s cubic-bezier(.2,.8,.2,1), font-size .7s cubic-bezier(.2,.8,.2,1), opacity .6s; will-change: transform; }
+             transition: transform .7s cubic-bezier(.2,.8,.2,1), font-size .7s cubic-bezier(.2,.8,.2,1), opacity .6s; }
   .palavra.nova { opacity: 0; }
+  .palco { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .palco.anim { transition: transform .35s cubic-bezier(.2,.8,.2,1); }
+  .nuvem { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .nuvem.ampliada { cursor: grab; }
+  .nuvem.ampliada:active { cursor: grabbing; }
+  .zoom-ctl { position: absolute; left: 10px; bottom: 10px; display: flex; gap: 6px; z-index: 3; }
+  .zoom-ctl button { width: 34px; height: 34px; padding: 0; border-radius: 50%; display: grid; place-items: center;
+                     background: rgba(46, 51, 80, .8); color: var(--creme); border: 1.5px solid rgba(211, 201, 238, .45);
+                     font: 800 18px/1 Montserrat, system-ui, sans-serif; }
+  .zoom-dica { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); margin: 0; z-index: 3; pointer-events: none;
+               background: rgba(46, 51, 80, .9); color: var(--creme); font-size: 12px; font-weight: 600; padding: 6px 12px;
+               border-radius: 999px; white-space: nowrap; }
+  body.v-ecra .zoom-ctl { opacity: .35; transition: opacity .3s; }
+  body.v-ecra .zoom-ctl:hover { opacity: 1; }
   #medidor { position: absolute; left: -9999px; top: 0; visibility: hidden; white-space: nowrap; line-height: 1; font-weight: 700; font-size: 100px; }
 
   /* ---------- Céu e ondas (como no cartaz do XXIII Ciclo) ---------- */
@@ -174,75 +188,177 @@
   function hash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; }
   const corDe = (k) => CORES[hash(k) % CORES.length];
   const medidas = new Map(); // texto -> tamanho a 100px
+  // Mede com um canvas (não obriga a página a refazer o layout a cada palavra; importante com centenas).
+  const regua = document.createElement('canvas').getContext('2d');
+  let familia = null;
   function medir(t) {
     if (!medidas.has(t)) {
       const medidor = $('medidor');
-      medidor.textContent = t;
-      const r = medidor.getBoundingClientRect();
-      medidas.set(t, { w: r.width, h: r.height });
+      if (familia === null) familia = getComputedStyle(medidor).fontFamily;
+      let w = 0;
+      try { regua.font = '700 100px ' + familia; w = regua.measureText(t).width; } catch (e) { w = 0; }
+      if (w > 0) medidas.set(t, { w: w, h: 100 });
+      else { medidor.textContent = t; const r = medidor.getBoundingClientRect(); medidas.set(t, { w: r.width, h: r.height }); }
     }
     return medidas.get(t);
   }
-  function colide(a, lista) {
-    for (let i = 0; i < lista.length; i++) {
-      const b = lista[i];
-      if (a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y) return true;
+  // Grelha de "baldes" para testar sobreposições depressa (centenas de palavras no telemóvel).
+  function criarGrelha(tam) {
+    const baldes = new Map();
+    function cobre(r, fn) {
+      const i0 = Math.floor(r.x / tam), i1 = Math.floor((r.x + r.w) / tam);
+      const j0 = Math.floor(r.y / tam), j1 = Math.floor((r.y + r.h) / tam);
+      for (let i = i0; i <= i1; i++) {
+        for (let j = j0; j <= j1; j++) { if (fn(i * 100003 + j) === false) return false; }
+      }
+      return true;
     }
-    return false;
+    return {
+      livre(r) {
+        return cobre(r, (k) => {
+          const b = baldes.get(k);
+          if (!b) return true;
+          for (let n = 0; n < b.length; n++) {
+            const o = b[n];
+            if (r.x < o.x + o.w && r.x + r.w > o.x && r.y < o.y + o.h && r.y + r.h > o.y) return false;
+          }
+          return true;
+        });
+      },
+      por(r) { cobre(r, (k) => { const b = baldes.get(k); if (b) b.push(r); else baldes.set(k, [r]); }); }
+    };
   }
-  // Coloca as palavras numa espiral a partir do centro; devolve null se não couberem.
-  function arrumar(itens, W, H, escala, parcial, obst) {
-    const colocados = obst.slice(), res = [];
-    const passoRaio = Math.max(4, Math.min(W, H) / 90) / (2 * Math.PI);
+  // Coloca as palavras numa espiral a partir do centro; devolve null se não couberem todas.
+  function arrumar(itens, W, H, base, obst, parcial) {
+    const grelha = criarGrelha(Math.max(24, Math.round(base * 1.2)));
+    obst.forEach((o) => grelha.por(o));
+    const res = [];
+    const espira = Math.max(4, Math.min(W, H) / 90) / (2 * Math.PI);
     const rMax = Math.hypot(W, H) / 2 + 10;
     const ax = Math.max(1, W / H), ay = Math.max(1, H / W);
+    let angAnt = 0, hAnt = -1;   // palavras do mesmo tamanho continuam a espiral onde ficou a anterior (muito mais rápido)
     for (const it of itens) {
-      const fs = it.peso * escala;
+      const fs = it.peso * base;
       const m = medir(it.t);
       const gx = fs * 0.32, gy = fs * 0.12;
       const w = m.w * fs / 100 + gx, h = m.h * fs / 100 + gy;
-      let ok = null, ang = 0, r = 0;
+      const passo = Math.max(5, h * 0.55);
+      let ok = null, ang = Math.abs(h - hAnt) < 0.5 ? angAnt * 0.85 : 0, r = espira * ang;
       while (r <= rMax) {
         const x = W / 2 + r * Math.cos(ang) * ax - w / 2;
         const y = H / 2 + r * Math.sin(ang) * ay - h / 2;
         if (x >= 0 && y >= 0 && x + w <= W && y + h <= H) {
           const rect = { x: x, y: y, w: w, h: h };
-          if (!colide(rect, colocados)) { ok = rect; break; }
+          if (grelha.livre(rect)) { ok = rect; break; }
         }
-        const dAng = Math.min(0.35, 9 / Math.max(r * Math.max(ax, ay), 1));
-        ang += dAng; r = passoRaio * ang;
+        ang += Math.min(0.35, passo / Math.max(r * Math.max(ax, ay), 1));
+        r = espira * ang;
       }
       if (!ok) { if (parcial) continue; return null; }
-      colocados.push(ok);
+      grelha.por(ok);
+      angAnt = ang; hAnt = h;
       res.push({ it: it, fs: fs, x: ok.x + gx / 2, y: ok.y + gy / 2 });
     }
     return res;
   }
-  // caixa: onde ficam as palavras; vazio: mensagem quando não há nada; obstaculos(): zonas a evitar (ex.: QR)
-  function criarNuvem(caixa, vazio, obstaculos) {
+  // caixa: onde fica a nuvem; vazio: mensagem quando não há nada; obstaculos(): zonas a evitar (ex.: QR)
+  // op.minFs: tamanho da letra mais pequena quando se amplia ao máximo útil (a nuvem cresce para lá da caixa
+  //           se for preciso e começa a ver-se inteira; depois amplia-se com os dedos, a roda ou os botões)
+  // op.toque: no telemóvel, arrastar com um dedo sem ampliar continua a deslizar a página
+  // op.rodaLivre: a roda do rato amplia sem precisar de Ctrl (ecrã)
+  function criarNuvem(caixa, vazio, obstaculos, op) {
+    op = op || {};
+    const MIN_FS = op.minFs || 13;
+    const palco = document.createElement('div');
+    palco.className = 'palco';
+    caixa.appendChild(palco);
+    const ctl = document.createElement('div');
+    ctl.className = 'zoom-ctl';
+    ctl.hidden = true;
+    ctl.innerHTML = '<button type="button" data-z="in" aria-label="Aumentar" title="Aumentar">+</button>'
+      + '<button type="button" data-z="out" aria-label="Diminuir" title="Diminuir">−</button>'
+      + '<button type="button" data-z="fit" aria-label="Ver a nuvem toda" title="Ver a nuvem toda">⤢</button>';
+    caixa.appendChild(ctl);
+    let dica = null, dicaVista = false;
+    if (op.dica) { dica = document.createElement('p'); dica.className = 'zoom-dica'; dica.textContent = op.dica; dica.hidden = true; caixa.appendChild(dica); }
+    const esconderDica = () => { dicaVista = true; if (dica) dica.hidden = true; };
+
     const spans = new Map(); // chave normalizada -> <span>
     let palavras = [];
+    let W = 0, H = 0, Wc = 0, Hc = 0;
+    let z = 1, fx = 0.5, fy = 0.5;      // ampliação (1 = nuvem inteira) e centro da vista, em fração da nuvem
+    let ocupado = false, pendente = false;
+    const escalaInteira = () => (Wc ? Math.min(W / Wc, H / Hc) : 1);
+    const zMax = () => Math.max(4, 3 * Wc / Math.max(W, 1));
+
+    function aplicarVista(anim) {
+      if (!Wc) return;
+      const s = escalaInteira() * z;
+      const meioW = W / (2 * s), meioH = H / (2 * s);
+      let cx = fx * Wc, cy = fy * Hc;
+      cx = Wc * s <= W ? Wc / 2 : Math.min(Math.max(cx, meioW), Wc - meioW);
+      cy = Hc * s <= H ? Hc / 2 : Math.min(Math.max(cy, meioH), Hc - meioH);
+      fx = cx / Wc; fy = cy / Hc;
+      palco.classList.toggle('anim', !!anim);
+      palco.style.width = Wc + 'px';
+      palco.style.height = Hc + 'px';
+      palco.style.transform = 'translate(' + (W / 2 - cx * s).toFixed(2) + 'px,' + (H / 2 - cy * s).toFixed(2) + 'px) scale(' + s.toFixed(5) + ')';
+      caixa.classList.toggle('ampliada', z > 1.01);
+    }
+    // Amplia (fator > 1) ou reduz mantendo parado o ponto (px, py) da caixa.
+    function zoomEm(fator, px, py, anim) {
+      if (!Wc) return;
+      const s0 = escalaInteira() * z;
+      const ux = fx * Wc + (px - W / 2) / s0, uy = fy * Hc + (py - H / 2) / s0;
+      z = Math.min(zMax(), Math.max(1, z * fator));
+      const s1 = escalaInteira() * z;
+      fx = (ux - (px - W / 2) / s1) / Wc;
+      fy = (uy - (py - H / 2) / s1) / Hc;
+      aplicarVista(anim);
+    }
+    function mover(dx, dy) {
+      if (!Wc) return;
+      const s = escalaInteira() * z;
+      fx -= dx / s / Wc; fy -= dy / s / Hc;
+      aplicarVista(false);
+    }
+    function verTudo(anim) { z = 1; fx = 0.5; fy = 0.5; aplicarVista(anim); }
+
     function desenhar() {
+      if (ocupado) { pendente = true; return; }   // não mexe na nuvem a meio de um gesto
       vazio.hidden = palavras.length > 0;
-      const W = caixa.clientWidth, H = caixa.clientHeight;
+      ctl.hidden = palavras.length === 0;
+      W = caixa.clientWidth; H = caixa.clientHeight;
       const vivos = new Set();
+      let k = 1;
       if (palavras.length && W > 50 && H > 50) {
         const maxN = Math.max.apply(null, palavras.map((p) => p.n));
-        const fsMax = Math.min(H * 0.3, W * 0.15);
         // Tamanho cresce com o nº de pessoas; com poucas respostas a diferença é mais suave.
         const itens = palavras.slice()
           .sort((a, b) => b.n - a.n || a.o - b.o)
           .map((p) => ({ k: p.k, t: p.t, peso: 0.3 + 0.7 * Math.pow((p.n - 1) / Math.max(maxN - 1, 4), 0.65) }));
-        const obst = obstaculos ? obstaculos() : [];
-        let escala = fsMax / itens[0].peso, pos = null;
-        const minimo = escala * 0.08;
-        while (escala > minimo) {
-          pos = arrumar(itens, W, H, escala, false, obst);
-          if (pos) break;
-          escala *= 0.9;
+        let area = 0, pMin = 1;
+        itens.forEach((it) => {
+          const m = medir(it.t);
+          area += (m.w / 100 + 0.32) * (m.h / 100 + 0.12) * it.peso * it.peso;
+          pMin = Math.min(pMin, it.peso);
+        });
+        const DENS = 0.4;
+        const fsMax = Math.min(H * 0.3, W * 0.15);
+        let base = Math.min(Math.sqrt(DENS * W * H / area), fsMax / itens[0].peso);
+        if (base * pMin < MIN_FS) {
+          // Muitas palavras: a letra não desce abaixo do mínimo; a nuvem fica maior que a caixa
+          // e começa a ver-se inteira (reduzida). Amplia-se para ler.
+          base = MIN_FS / pMin;
+          k = Math.max(1, Math.sqrt(area * base * base / (DENS * W * H)));
         }
-        if (!pos) pos = arrumar(itens, W, H, escala, true, obst);
-
+        let pos = null;
+        for (let tent = 0; tent < 8 && !pos; tent++) {
+          Wc = W * k; Hc = H * k;
+          const obst = (obstaculos ? obstaculos() : []).map((o) => ({ x: o.x * k, y: o.y * k, w: o.w * k, h: o.h * k }));
+          pos = arrumar(itens, Wc, Hc, base, obst, tent === 7);
+          if (!pos) k *= 1.12;
+        }
         for (const p of pos) {
           let s = spans.get(p.it.k);
           const novo = !s;
@@ -251,7 +367,7 @@
             s.className = 'palavra nova';
             s.style.color = corDe(p.it.k);
             s.style.transition = 'none';
-            caixa.appendChild(s);
+            palco.appendChild(s);
             spans.set(p.it.k, s);
           }
           s.textContent = p.it.t;
@@ -260,16 +376,95 @@
           if (novo) { void s.offsetWidth; s.style.transition = ''; s.classList.remove('nova'); }
           vivos.add(p.it.k);
         }
+      } else {
+        Wc = W; Hc = H;
       }
-      for (const [k, s] of spans) {
-        if (!vivos.has(k)) { s.remove(); spans.delete(k); }
+      for (const [chave, s] of spans) {
+        if (!vivos.has(chave)) { s.remove(); spans.delete(chave); }
       }
+      if (z > zMax()) z = zMax();
+      aplicarVista(false);
+      if (dica) dica.hidden = dicaVista || k < 1.25;
     }
+
+    // ---------- gestos: dois dedos ampliam, um dedo / o rato arrastam ----------
+    const dedos = new Map();
+    let pinca = null, arrasto = null;
+    const pontos = () => Array.from(dedos.values());
+    caixa.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('.zoom-ctl')) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try { caixa.setPointerCapture(e.pointerId); } catch (err) {}
+      ocupado = true;
+      if (dedos.size === 2) {
+        const [a, b] = pontos();
+        pinca = { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 };
+        arrasto = null;
+        esconderDica();
+      } else if (dedos.size === 1) {
+        arrasto = { x: e.clientX, y: e.clientY };
+      }
+    });
+    caixa.addEventListener('pointermove', (e) => {
+      if (!dedos.has(e.pointerId)) return;
+      dedos.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const rc = caixa.getBoundingClientRect();
+      if (dedos.size >= 2 && pinca) {
+        const [a, b] = pontos();
+        const d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        mover(mx - pinca.mx, my - pinca.my);
+        if (pinca.d > 10 && d > 10) zoomEm(d / pinca.d, mx - rc.left, my - rc.top, false);
+        pinca = { d: d, mx: mx, my: my };
+      } else if (arrasto) {
+        const dx = e.clientX - arrasto.x, dy = e.clientY - arrasto.y;
+        arrasto = { x: e.clientX, y: e.clientY };
+        if (z > 1.01) { mover(dx, dy); esconderDica(); }
+        else if (op.toque && e.pointerType !== 'mouse') window.scrollBy(0, -dy);
+      }
+      e.preventDefault();
+    });
+    const largar = (e) => {
+      dedos.delete(e.pointerId);
+      if (dedos.size < 2) pinca = null;
+      if (dedos.size === 1) { const [a] = pontos(); arrasto = { x: a.x, y: a.y }; }
+      if (dedos.size === 0) {
+        arrasto = null; ocupado = false;
+        if (pendente) { pendente = false; desenhar(); }
+      }
+    };
+    caixa.addEventListener('pointerup', largar);
+    caixa.addEventListener('pointercancel', largar);
+    caixa.addEventListener('wheel', (e) => {
+      if (!palavras.length || (!op.rodaLivre && !e.ctrlKey)) return;
+      e.preventDefault();
+      const rc = caixa.getBoundingClientRect();
+      zoomEm(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)), e.clientX - rc.left, e.clientY - rc.top, false);
+      esconderDica();
+    }, { passive: false });
+    caixa.addEventListener('dblclick', (e) => {
+      if (e.target.closest('.zoom-ctl') || !palavras.length) return;
+      const rc = caixa.getBoundingClientRect();
+      if (z >= zMax() * 0.95) verTudo(true); else zoomEm(2, e.clientX - rc.left, e.clientY - rc.top, true);
+    });
+    ctl.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.z === 'fit') verTudo(true);
+      else zoomEm(b.dataset.z === 'in' ? 1.6 : 1 / 1.6, W / 2, H / 2, true);
+      esconderDica();
+    });
+
     // Quando a Montserrat acabar de carregar, as medidas mudam: volta a desenhar.
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { medidas.clear(); desenhar(); });
     let t = null;
     window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(desenhar, 200); });
-    return { mostrar(p) { palavras = p || []; desenhar(); }, desenhar: desenhar };
+    return {
+      mostrar(p) { palavras = p || []; desenhar(); },
+      desenhar: desenhar,
+      zoom(f) { zoomEm(f, W / 2, H / 2, true); esconderDica(); },
+      verTudo() { verTudo(true); }
+    };
   }
   const totalTexto = (palavras) => {
     const total = palavras.reduce((s, p) => s + p.n, 0);
@@ -330,7 +525,7 @@
     };
 
     // A nuvem atualiza de 12 a 18 s (só com a página visível), para 200 telemóveis não sobrecarregarem o Google.
-    const nuvem = criarNuvem($('p-nuvem'), $('p-vazio'), null);
+    const nuvem = criarNuvem($('p-nuvem'), $('p-vazio'), null, { minFs: 13, toque: true, dica: (window.matchMedia && matchMedia('(pointer: coarse)').matches ? 'Afasta dois dedos para ampliar' : 'Ctrl + roda do rato para ampliar') });
     let ultimo = '', aCarregar = false, timer = null;
     function aplicarNuvem(d) {
       const j = JSON.stringify(d);
