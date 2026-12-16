@@ -50,7 +50,7 @@
   #p-minhas li { background: var(--lilas); color: var(--navy); padding: 6px 14px; border-radius: 999px; font-weight: 600; font-size: 14px; }
   .rodape { color: var(--lilas-texto); font-size: 13px; text-align: center; margin: 0; line-height: 1.6; font-weight: 500; }
   .fechado { background: var(--warn-soft); color: var(--warn); padding: 12px 14px; border-radius: 14px; font-weight: 700; margin: 0 0 12px; }
-  .p-nuvem-cab { display: flex; justify-content: space-between; align-items: baseline; margin: 2px 8px 8px;
+  .p-nuvem-cab { display: flex; justify-content: space-between; align-items: center; margin: 2px 8px 8px;
                  font-size: 12px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--lilas); }
   #p-total { text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 13px; }
   #p-nuvem { height: min(60vh, 520px); min-height: 280px; border: 1.5px dashed rgba(211, 201, 238, .35); border-radius: 22px; }
@@ -64,6 +64,28 @@
              transition: transform .7s cubic-bezier(.2,.8,.2,1), font-size .7s cubic-bezier(.2,.8,.2,1), opacity .6s; }
   .palavra.nova { opacity: 0; }
   .palco { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .forma-fantasma { position: absolute; opacity: 0; pointer-events: none; user-select: none; transition: opacity 2.5s ease; }
+  .forma-fantasma.revelada { opacity: .13; }
+  /* Interruptor Nuvem / Símbolo e barra de 0 a 100% */
+  .modo { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; letter-spacing: .14em;
+          text-transform: uppercase; color: var(--lilas-texto); user-select: none; -webkit-user-select: none; }
+  .modo [data-m] { cursor: pointer; opacity: .55; transition: opacity .2s, color .2s; }
+  .modo:not(.simbolo) [data-m="nuvem"], .modo.simbolo [data-m="simbolo"] { opacity: 1; color: var(--creme); }
+  .interruptor { position: relative; flex: none; width: 44px; height: 24px; padding: 0; border-radius: 999px;
+                 border: 1.5px solid rgba(211, 201, 238, .55); background: rgba(211, 201, 238, .16); transition: background .25s, border-color .25s; }
+  .interruptor span { position: absolute; top: 2px; left: 2px; width: 17px; height: 17px; border-radius: 50%; background: var(--creme);
+                      transition: transform .25s cubic-bezier(.2,.8,.2,1); }
+  .interruptor[aria-checked="true"] { background: var(--coral); border-color: var(--coral); }
+  .interruptor[aria-checked="true"] span { transform: translateX(20px); }
+  .interruptor:focus-visible { outline: 2px solid var(--creme); outline-offset: 2px; }
+  .progresso { color: var(--lilas-texto); }
+  .prog-txt { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+  .prog-pct { color: var(--creme); font-weight: 800; font-size: 15px; }
+  .prog-barra { height: 8px; border-radius: 999px; background: rgba(211, 201, 238, .18); overflow: hidden; }
+  .prog-barra i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--lilas), var(--coral));
+                  transition: width .9s cubic-bezier(.2,.8,.2,1); }
+  .progresso.completo .prog-rot, .progresso.completo .prog-pct { color: var(--coral); }
+  #p-progresso { margin: 0 8px 10px; }
   .palco.anim { transition: transform .35s cubic-bezier(.2,.8,.2,1); }
   .nuvem { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .nuvem.ampliada { cursor: grab; }
@@ -140,7 +162,8 @@
     <p id="p-msg" class="msg" role="status"></p>
   </div>
   <section aria-label="Nuvem de respostas">
-    <div class="p-nuvem-cab"><span>A nuvem</span><span id="p-total"></span></div>
+    <div class="p-nuvem-cab"><div class="modo" id="p-modo" role="group" aria-label="Ver como"><span data-m="nuvem">Nuvem</span><button type="button" class="interruptor" role="switch" aria-checked="false" aria-label="Ver o símbolo do CenáculOeste"><span></span></button><span data-m="simbolo">Símbolo</span></div><span id="p-total"></span></div>
+    <div class="progresso" id="p-progresso" hidden><div class="prog-txt"><span class="prog-rot">O que vai aparecer?</span><b class="prog-pct">0%</b></div><div class="prog-barra"><i></i></div></div>
     <div id="p-nuvem" class="nuvem"><p id="p-vazio" class="nuvem-vazia">Ainda não há respostas na nuvem.</p></div>
   </section>
   <div class="cartao minhas" id="p-minhas-caixa" hidden>
@@ -202,6 +225,134 @@
     }
     return medidas.get(t);
   }
+  // Forma do símbolo do CenáculOeste (sem as letras), em grelha: '.' fora, '#' dentro, 'r' cruz vermelha.
+  const FORMA = (function () {
+    const D = { w: 168, h: 159, rle: '.22 #3 .4k #5 .4j #5 .4i #6 .4i #6 .4h #6 .4i #7 .4g #9 .4e #a .4b #d .49 #g .47 #h .45 #i .45 #j .43 #l .42 #l .42 #m .41 #l .42 #l .42 #l .42 #k .44 #j .44 #j .44 #i .46 #f .48 #f .48 #f .48 #f .42 #2 .3 #l .3w #11 .3m #13 .3k #14 .3i #15 .3g #17 .3g #16 .3h #12 .3k #14 .3j #15 .3f #u .1 #d .3e #u .7 #9 .3c #u .a #8 .3a #w .b #7 .39 #w .d #5 .36 #z .3g #4 .1 #z .3j #14 .3j #15 .3j #14 .3k #z .1w #k .19 #y .x #4 .q #s .18 #x .x #5 .m #v .18 #w .x #6 .k #y .19 #s .z #6 .i #10 .19 #l .g #4 .m #6 .i #11 .19 #f .l #5 .l #7 .g #12 .1c #8 .p #6 .k #7 .h #12 .1b #4 .t #6 .k #7 .h #13 .27 #7 .j #7 .h #13 .27 #8 .i #7 .h #14 .27 #7 .i #7 .h #14 .27 #8 .h #8 .g #15 .27 #8 .g #8 .g #15 .27 #8 .g #8 .g #16 .27 #8 .f #8 .g #17 .26 #9 .e #8 .g #17 .27 #8 .e #8 .g #18 .26 #9 .d #9 .f #18 .1g #4 .n #9 .d #8 .f #19 .1e #7 .l #9 .d #8 .g #19 .1d #8 .l #9 .c #8 .g #19 .1e #8 .k #9 .c #8 .g #1a .1d #a .j #9 .b #8 .g #1b .1d #a .j #9 .a #8 .g #1b .1e #b .h #9 .a #8 .g #1c .1e #b .h #9 .9 #8 .g #1c .1f #c .f #9 .9 #8 .g #1d .1f #c .f #9 .9 #7 .g #1e .1f #d .d #9 .a #5 .h #1e .1g #d .d #8 .c #c .8 #1f .1h #c .c #9 .9 #g .6 #1f .1i #d .b #8 .6 #k .5 #1g .1i #d .a #7 .5 #n .4 #1g .1j #d .b #5 .4 #p .4 #1f .1k #d .h #s .3 #1g .1l #c .e #t .4 #1g .1m #c .c #u .4 #1g .1n #c .9 #q .a #1g .1o #b .8 #n .e #1g .1p #b .6 #m .g #1h .1q #8 .6 #k .j #1h .1r #7 .5 #k .l #1g .1s #4 .6 #j .n #1g .21 #i .p #1g .v #6 .z #i .q #w rd #7 .u #b .u #i .r #v rf #6 .u #g .o #i .s #v rg #5 .v #j .j #i .u #t rh #5 .w #m .f #h .v #t rh #4 .y #o .b #h .w #u rf #h .o #p .7 #h .x #u rf #j .p #o .5 #g .z #t re #m .q #m .3 #g .10 #t rd #p .r #k .2 #g .10 #t rc #r .t #h .1 #g .12 #t ra #e r1 #e .v #e .1 #f .13 #t ra #c r5 #d .y #9 .2 #f .13 #t ra #a r7 #d .11 #4 .3 #f .15 #s r9 #a r8 #e .17 #f .15 #s r9 #9 r9 #e .17 #e .17 #r r9 #7 rb #f .16 #e .17 #r rr #f .15 #f .18 #q rr #f .15 #e .1a #p rr #g .14 #e .1a #p rr #g .14 #e .1b #o rr #g .14 #d .1d #n rr #g .14 #d .1e #m rr #g .t #9 .2 #d .14 #7 .4 #l rr #g .n #u .10 #c .4 #k rr #g .h #10 .y #f .4 #k rq #f .d #15 .w #g .6 #i rr #f .8 #1a .u #h .8 #h rr #f .6 #1b .t #i .a #g rr #e .7 #y .1 #c .r #i .d #f rr #e .7 #x .3 #b .q #i .g #d rr #d .9 #p .a #b .o #i .k #b rr #d .a #d .l #c .m #h .o #9 rr #c .19 #c .l #h .r #7 rr #b .1b #b .k #g .t #7 ra #6 rb #b .1b #b .j #f .v #7 r9 #8 ra #a .1c #b .h #g .w #7 r9 #a r7 #a .1d #b .g #f .y #7 r9 #b r5 #b .1e #b .e #f .z #7 r9 #q .1f #b .d #f .10 #7 r9 #q .19 #h .c #f .11 #7 r9 #p .18 #j .b #f .12 #7 ra #n .17 #m .a #e .13 #7 rc #l .16 #c .1 #a .9 #e .14 #7 rd #k .14 #e .1 #b .7 #e .15 #7 rf #i .13 #e .3 #a .7 #e .15 #7 rg #g .12 #g .3 #b .5 #e .16 #7 rg #g .11 #f .6 #a .4 #e .2 #2 .13 #7 rg #f .10 #f .8 #b .3 #e .1 #4 .12 #f r4 #c .16 #e .b #a .3 #k .11 #v .14 #f .d #8 .3 #l .11 #v .13 #e .g #6 .4 #l .2 #4 .v #v .11 #e .k #2 .6 #l .1 #6 .u #v .10 #d .u #s .u #v .y #d .w #s .u #u .z #b .y #s .u #t .z #a .10 #t .n #y .10 #8 .12 #10 .8 #14 .13 #5 .14 #16 .1 #13 .2f #25 .2k #22 .2n #1z .2r #1w .2v #y .1 #s .32 #r .5 #p .3b #f .f #h .14' };
+    const cls = new Uint8Array(D.w * D.h);
+    let p = 0;
+    D.rle.split(' ').forEach((t) => { const n = parseInt(t.slice(1), 36); cls.fill('.#r'.indexOf(t[0]), p, p + n); p += n; });
+    const W1 = D.w + 1, soma = new Int32Array(W1 * (D.h + 1));
+    let dentro = 0;
+    for (let j = 0; j < D.h; j++) {
+      let lin = 0;
+      for (let i = 0; i < D.w; i++) {
+        const v = cls[j * D.w + i] > 0 ? 1 : 0;
+        lin += v; dentro += v;
+        soma[(j + 1) * W1 + i + 1] = soma[j * W1 + i + 1] + lin;
+      }
+    }
+    return { w: D.w, h: D.h, cls: cls, soma: soma, dentro: dentro };
+  })();
+  const CORES_CRUZ = ['#d88a88', '#e8a3a1', '#f3b7a0', '#e39a96'];
+  const CORES_SIMBOLO = ['#ebe3d6', '#d3c9ee', '#ffffff', '#b8aee6', '#f6d6c4', '#cfc8ec'];
+  let urlFantasma = null;
+  function imagemFantasma() {   // a forma do símbolo em imagem, para ficar muito suave por trás das palavras
+    if (urlFantasma) return urlFantasma;
+    const c = document.createElement('canvas');
+    c.width = FORMA.w; c.height = FORMA.h;
+    const g = c.getContext('2d');
+    for (let j = 0; j < FORMA.h; j++) {
+      for (let i = 0; i < FORMA.w; i++) {
+        const v = FORMA.cls[j * FORMA.w + i];
+        if (v) { g.fillStyle = v === 2 ? '#d88a88' : '#d3c9ee'; g.fillRect(i, j, 1, 1); }
+      }
+    }
+    urlFantasma = c.toDataURL();
+    return urlFantasma;
+  }
+  const corForma = (k, cl) => { const p = cl === 2 ? CORES_CRUZ : CORES_SIMBOLO; return p[hash(k) % p.length]; };
+  // ---------- Modo símbolo ----------
+  // As palavras vão ocupando sítios espalhados pela forma do símbolo; a forma só se percebe à medida
+  // que se juntam respostas. O tamanho de cada palavra depende só de quantas pessoas a escreveram,
+  // por isso as que já lá estão não saltam quando chegam outras. Medidas em células da grelha FORMA.
+  const pesoSimbolo = (n) => 0.45 + 0.2 * Math.log(Math.max(1, n));
+  const DENS_SIMBOLO = 0.55;     // quanto da forma fica coberto de palavras quando se chega à meta (100%)
+  const AREA_RESPOSTA = 0.95;    // área média de palavra por resposta (letra = 1), até haver respostas para medir
+  const W1F = FORMA.w + 1;
+  function dentroCel(r) {
+    const i0 = Math.floor(r.x), i1 = Math.ceil(r.x + r.w), j0 = Math.floor(r.y), j1 = Math.ceil(r.y + r.h);
+    if (i0 < 0 || j0 < 0 || i1 > FORMA.w || j1 > FORMA.h) return false;
+    const t = FORMA.soma[j1 * W1F + i1] - FORMA.soma[j0 * W1F + i1] - FORMA.soma[j1 * W1F + i0] + FORMA.soma[j0 * W1F + i0];
+    return t >= 0.9 * (i1 - i0) * (j1 - j0);   // pode tocar ligeiramente a borda
+  }
+  const classeCel = (x, y) => {
+    const i = Math.floor(x), j = Math.floor(y);
+    return (i < 0 || j < 0 || i >= FORMA.w || j >= FORMA.h) ? 0 : FORMA.cls[j * FORMA.w + i];
+  };
+  // Sequência de Halton: pontos que ficam sempre bem espalhados, sejam poucos ou muitos.
+  function halton(i, b) { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; }
+  const DESVIOS = [[0, 0]];   // pequenos desvios à volta de cada ponto (em alturas de palavra)
+  [0.45, 0.9, 1.4, 2].forEach((d, n) => {
+    for (let a = 0; a < 8; a++) { const ang = a * Math.PI / 4 + n * 0.4; DESVIOS.push([Math.cos(ang) * d * 1.8, Math.sin(ang) * d]); }
+  });
+  function caixaCel(t, fs) { const m = medir(t); return { w: m.w * fs / 100 + fs * 0.32, h: m.h * fs / 100 + fs * 0.12 }; }
+  function tamanhoSimbolo(it, b) {
+    const m = medir(it.t);
+    return Math.min(b * it.peso, 0.45 * FORMA.w / (m.w / 100 + 0.32));   // nenhuma palavra mais larga que ~metade da forma
+  }
+  function colocarEspalhado(st, grelha, t, fs) {
+    const c = caixaCel(t, fs);
+    for (let tent = 0, dentro = 0; tent < 6000 && dentro < 900; tent++) {
+      const i = st.hIdx++;
+      const px = halton(i, 2) * FORMA.w, py = halton(i, 3) * FORMA.h;
+      if (!classeCel(px, py)) continue;
+      dentro++;
+      if (!grelha.livre({ x: px - 0.05, y: py - 0.05, w: 0.1, h: 0.1 })) continue;   // já há aqui uma palavra
+      for (const d of DESVIOS) {
+        const r = { x: px + d[0] * c.h - c.w / 2, y: py + d[1] * c.h - c.h / 2, w: c.w, h: c.h };
+        if (dentroCel(r) && grelha.livre(r)) return r;
+      }
+    }
+    return null;
+  }
+  // Último recurso (forma quase cheia): procura um buraco linha a linha.
+  function varrer(grelha, t, fs) {
+    const c = caixaCel(t, fs), passo = Math.max(0.5, c.h * 0.4);
+    for (let y = 0; y + c.h <= FORMA.h; y += passo) {
+      for (let x = 0; x + c.w <= FORMA.w; x += passo) {
+        const r = { x: x, y: y, w: c.w, h: c.h };
+        if (dentroCel(r) && grelha.livre(r)) return r;
+      }
+    }
+    return null;
+  }
+  // ant: arrumação anterior — as palavras que não mudaram ficam onde estavam. null: arruma tudo de novo.
+  function arrumarSimbolo(itens, b, ant, parcial) {
+    const st = { b: b, hIdx: ant ? ant.hIdx : 1, pos: new Map() };
+    const grelha = criarGrelha(3);
+    const colocar = [];
+    for (const it of itens) {
+      const fs = tamanhoSimbolo(it, b);
+      const a = ant && ant.pos.get(it.k);
+      if (a && a.t === it.t && Math.abs(a.fs - fs) <= 0.005 * fs) { grelha.por(a.r); st.pos.set(it.k, a); }
+      else colocar.push({ it: it, fs: fs, a: a && a.t === it.t ? a : null });
+    }
+    colocar.sort((p, q) => q.fs - p.fs || p.it.o - q.it.o);
+    for (const c of colocar) {
+      let r = null;
+      let fs = c.fs;
+      if (c.a) {   // a palavra mudou de tamanho (mais pessoas escreveram-na): cresce no mesmo sítio se houver espaço
+        const cc = caixaCel(c.it.t, fs), cx = c.a.r.x + c.a.r.w / 2, cy = c.a.r.y + c.a.r.h / 2;
+        const r1 = { x: cx - cc.w / 2, y: cy - cc.h / 2, w: cc.w, h: cc.h };
+        if (dentroCel(r1) && grelha.livre(r1)) r = r1;
+        else { r = c.a.r; fs = c.a.fs; }   // senão fica como estava (não salta)
+      }
+      // Palavra nova: procura um sítio espalhado pela forma; se já estiver apertado, entra um pouco mais pequena.
+      for (let red = 1; !r && red >= 0.69; red -= 0.15) {
+        fs = c.fs * red;
+        r = colocarEspalhado(st, grelha, c.it.t, fs) || varrer(grelha, c.it.t, fs);
+      }
+      if (!r) { if (parcial) continue; return null; }   // não cabe: é preciso letra mais pequena
+      grelha.por(r);
+      st.pos.set(c.it.k, { t: c.it.t, fs: fs, r: r, cl: classeCel(r.x + r.w / 2, r.y + r.h / 2) });
+    }
+    return st;
+  }
+  // Coloca a forma centrada numa área W x H (px por célula e margens).
+  function ajustarForma(W, H) {
+    const s = Math.min(W / FORMA.w, H / FORMA.h) * 0.96;
+    return { s: s, ox: (W - FORMA.w * s) / 2, oy: (H - FORMA.h * s) / 2 };
+  }
   // Grelha de "baldes" para testar sobreposições depressa (centenas de palavras no telemóvel).
   function criarGrelha(tam) {
     const baldes = new Map();
@@ -228,7 +379,7 @@
       por(r) { cobre(r, (k) => { const b = baldes.get(k); if (b) b.push(r); else baldes.set(k, [r]); }); }
     };
   }
-  // Coloca as palavras numa espiral a partir do centro; devolve null se não couberem todas.
+  // Nuvem normal: coloca as palavras numa espiral a partir do centro; devolve null se não couberem todas.
   function arrumar(itens, W, H, base, obst, parcial) {
     const grelha = criarGrelha(Math.max(24, Math.round(base * 1.2)));
     obst.forEach((o) => grelha.por(o));
@@ -266,12 +417,18 @@
   //           se for preciso e começa a ver-se inteira; depois amplia-se com os dedos, a roda ou os botões)
   // op.toque: no telemóvel, arrastar com um dedo sem ampliar continua a deslizar a página
   // op.rodaLivre: a roda do rato amplia sem precisar de Ctrl (ecrã)
+  // op.aoProgresso(p): no modo símbolo recebe { pct (0 a 1), resp, meta }; no modo nuvem recebe null
   function criarNuvem(caixa, vazio, obstaculos, op) {
     op = op || {};
     const MIN_FS = op.minFs || 13;
     const palco = document.createElement('div');
     palco.className = 'palco';
     caixa.appendChild(palco);
+    const fantasma = document.createElement('img');
+    fantasma.className = 'forma-fantasma';
+    fantasma.alt = '';
+    fantasma.hidden = true;
+    palco.appendChild(fantasma);
     const ctl = document.createElement('div');
     ctl.className = 'zoom-ctl';
     ctl.hidden = true;
@@ -284,7 +441,7 @@
     const esconderDica = () => { dicaVista = true; if (dica) dica.hidden = true; };
 
     const spans = new Map(); // chave normalizada -> <span>
-    let palavras = [];
+    let palavras = [], meta = 300, modo = 'nuvem', sim = null;
     let W = 0, H = 0, Wc = 0, Hc = 0;
     let z = 1, fx = 0.5, fy = 0.5;      // ampliação (1 = nuvem inteira) e centro da vista, em fração da nuvem
     let ocupado = false, pendente = false;
@@ -324,6 +481,102 @@
     }
     function verTudo(anim) { z = 1; fx = 0.5; fy = 0.5; aplicarVista(anim); }
 
+    // Põe (ou mexe) a palavra no palco; as novas aparecem devagar.
+    function porPalavra(k, t, fs, x, y, cor, vivos) {
+      let s = spans.get(k);
+      const novo = !s;
+      if (novo) {
+        s = document.createElement('span');
+        s.className = 'palavra nova';
+        s.style.transition = 'none';
+        palco.appendChild(s);
+        spans.set(k, s);
+      }
+      s.textContent = t;
+      s.style.color = cor;
+      s.style.fontSize = fs.toFixed(2) + 'px';
+      s.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+      if (novo) { void s.offsetWidth; s.style.transition = ''; s.classList.remove('nova'); }
+      vivos.add(k);
+    }
+
+    function desenharNormal(vivos) {
+      let k = 1;
+      const maxN = Math.max.apply(null, palavras.map((p) => p.n));
+      // Tamanho cresce com o nº de pessoas; com poucas respostas a diferença é mais suave.
+      const itens = palavras.slice()
+        .sort((a, b) => b.n - a.n || a.o - b.o)
+        .map((p) => ({ k: p.k, t: p.t, peso: 0.3 + 0.7 * Math.pow((p.n - 1) / Math.max(maxN - 1, 4), 0.65) }));
+      let area = 0, pMin = 1;
+      itens.forEach((it) => {
+        const m = medir(it.t);
+        area += (m.w / 100 + 0.32) * (m.h / 100 + 0.12) * it.peso * it.peso;
+        pMin = Math.min(pMin, it.peso);
+      });
+      const DENS = 0.4;
+      const fsMax = Math.min(H * 0.3, W * 0.15);
+      let base = Math.min(Math.sqrt(DENS * W * H / area), fsMax / itens[0].peso);
+      if (base * pMin < MIN_FS) {
+        // Muitas palavras: a letra não desce abaixo do mínimo; a nuvem fica maior que a caixa
+        // e começa a ver-se inteira (reduzida). Amplia-se para ler.
+        base = MIN_FS / pMin;
+        k = Math.max(1, Math.sqrt(area * base * base / (DENS * W * H)), base * itens[0].peso / fsMax);
+      }
+      let pos = null;
+      for (let tent = 0; tent < 8 && !pos; tent++) {
+        Wc = W * k; Hc = H * k;
+        const obst = (obstaculos ? obstaculos() : []).map((o) => ({ x: o.x * k, y: o.y * k, w: o.w * k, h: o.h * k }));
+        pos = arrumar(itens, Wc, Hc, base, obst, tent === 7);
+        if (!pos) k *= 1.12;
+      }
+      for (const p of pos) porPalavra(p.it.k, p.it.t, p.fs, p.x, p.y, corDe(p.it.k), vivos);
+      return k;
+    }
+
+    function desenharSimbolo(vivos) {
+      const resp = palavras.reduce((s, p) => s + p.n, 0);
+      const itens = palavras.map((p) => ({ k: p.k, t: p.t, o: p.o, peso: pesoSimbolo(p.n) }));
+      let area = 0;
+      itens.forEach((it) => { const m = medir(it.t); area += (m.w / 100 + 0.32) * (m.h / 100 + 0.12) * it.peso * it.peso; });
+      // Tamanho da letra escolhido para a forma ficar cheia quando se chega à meta (ou depois dela, se houver mais).
+      const porResp = (area + AREA_RESPOSTA * 40) / (resp + 40);
+      const bAlvo = Math.sqrt(DENS_SIMBOLO * FORMA.dentro / (porResp * Math.max(meta, resp)));
+      let st = null;
+      if (sim && Math.abs(sim.b / bAlvo - 1) < 0.1) st = arrumarSimbolo(itens, sim.b, sim, false);
+      let b = st ? sim.b : bAlvo;
+      for (let tent = 0; !st && tent < 6; tent++) {
+        st = arrumarSimbolo(itens, b, null, tent === 5);
+        if (!st) b *= 0.9;
+      }
+      if (window.__dbgNuvem) {
+        let cob = 0; st.pos.forEach((p) => { cob += p.r.w * p.r.h; });
+        window.__dbgNuvem.push({ resp: resp, n: itens.length, porResp: +porResp.toFixed(3), bAlvo: +bAlvo.toFixed(3), b: +st.b.toFixed(3),
+          W: W, H: H, manteve: !!(sim && st.b === sim.b), cobertura: +(cob / FORMA.dentro).toFixed(3), colocadas: st.pos.size, hIdx: st.hIdx });
+      }
+      sim = st;
+      let fsMin = Infinity;
+      st.pos.forEach((p) => { fsMin = Math.min(fsMin, p.fs); });
+      const s1 = Math.min(W / FORMA.w, H / FORMA.h) * 0.96;
+      const k = Math.max(1, MIN_FS / (fsMin * s1));
+      Wc = W * k; Hc = H * k;
+      const f = ajustarForma(Wc, Hc);
+      st.pos.forEach((p, chave) => {
+        porPalavra(chave, p.t, p.fs * f.s, f.ox + (p.r.x + p.fs * 0.16) * f.s, f.oy + (p.r.y + p.fs * 0.06) * f.s, corForma(chave, p.cl), vivos);
+      });
+      const pct = Math.min(1, resp / Math.max(1, meta));
+      // A partir dos 60% o símbolo começa a aparecer, muito suave, por trás das palavras; aos 100% fica à vista.
+      if (!fantasma.src) fantasma.src = imagemFantasma();
+      fantasma.hidden = false;
+      fantasma.classList.toggle('revelada', pct >= 1);
+      fantasma.style.opacity = pct < 0.6 ? '0' : (0.13 * Math.pow((pct - 0.6) / 0.4, 2)).toFixed(3);
+      fantasma.style.left = f.ox.toFixed(1) + 'px';
+      fantasma.style.top = f.oy.toFixed(1) + 'px';
+      fantasma.style.width = (FORMA.w * f.s).toFixed(1) + 'px';
+      fantasma.style.height = (FORMA.h * f.s).toFixed(1) + 'px';
+      if (op.aoProgresso) op.aoProgresso({ pct: pct, resp: resp, meta: meta });
+      return k;
+    }
+
     function desenhar() {
       if (ocupado) { pendente = true; return; }   // não mexe na nuvem a meio de um gesto
       vazio.hidden = palavras.length > 0;
@@ -331,54 +584,15 @@
       W = caixa.clientWidth; H = caixa.clientHeight;
       const vivos = new Set();
       let k = 1;
+      const simbolo = modo === 'simbolo';
       if (palavras.length && W > 50 && H > 50) {
-        const maxN = Math.max.apply(null, palavras.map((p) => p.n));
-        // Tamanho cresce com o nº de pessoas; com poucas respostas a diferença é mais suave.
-        const itens = palavras.slice()
-          .sort((a, b) => b.n - a.n || a.o - b.o)
-          .map((p) => ({ k: p.k, t: p.t, peso: 0.3 + 0.7 * Math.pow((p.n - 1) / Math.max(maxN - 1, 4), 0.65) }));
-        let area = 0, pMin = 1;
-        itens.forEach((it) => {
-          const m = medir(it.t);
-          area += (m.w / 100 + 0.32) * (m.h / 100 + 0.12) * it.peso * it.peso;
-          pMin = Math.min(pMin, it.peso);
-        });
-        const DENS = 0.4;
-        const fsMax = Math.min(H * 0.3, W * 0.15);
-        let base = Math.min(Math.sqrt(DENS * W * H / area), fsMax / itens[0].peso);
-        if (base * pMin < MIN_FS) {
-          // Muitas palavras: a letra não desce abaixo do mínimo; a nuvem fica maior que a caixa
-          // e começa a ver-se inteira (reduzida). Amplia-se para ler.
-          base = MIN_FS / pMin;
-          k = Math.max(1, Math.sqrt(area * base * base / (DENS * W * H)));
-        }
-        let pos = null;
-        for (let tent = 0; tent < 8 && !pos; tent++) {
-          Wc = W * k; Hc = H * k;
-          const obst = (obstaculos ? obstaculos() : []).map((o) => ({ x: o.x * k, y: o.y * k, w: o.w * k, h: o.h * k }));
-          pos = arrumar(itens, Wc, Hc, base, obst, tent === 7);
-          if (!pos) k *= 1.12;
-        }
-        for (const p of pos) {
-          let s = spans.get(p.it.k);
-          const novo = !s;
-          if (novo) {
-            s = document.createElement('span');
-            s.className = 'palavra nova';
-            s.style.color = corDe(p.it.k);
-            s.style.transition = 'none';
-            palco.appendChild(s);
-            spans.set(p.it.k, s);
-          }
-          s.textContent = p.it.t;
-          s.style.fontSize = p.fs.toFixed(1) + 'px';
-          s.style.transform = 'translate(' + p.x.toFixed(1) + 'px,' + p.y.toFixed(1) + 'px)';
-          if (novo) { void s.offsetWidth; s.style.transition = ''; s.classList.remove('nova'); }
-          vivos.add(p.it.k);
-        }
+        k = simbolo ? desenharSimbolo(vivos) : desenharNormal(vivos);
       } else {
         Wc = W; Hc = H;
+        if (simbolo && op.aoProgresso) op.aoProgresso({ pct: 0, resp: 0, meta: meta });
       }
+      if (!simbolo || !palavras.length) { fantasma.hidden = true; fantasma.classList.remove('revelada'); fantasma.style.opacity = '0'; }
+      if (!simbolo && op.aoProgresso) op.aoProgresso(null);
       for (const [chave, s] of spans) {
         if (!vivos.has(chave)) { s.remove(); spans.delete(chave); }
       }
@@ -455,16 +669,48 @@
       esconderDica();
     });
 
-    // Quando a Montserrat acabar de carregar, as medidas mudam: volta a desenhar.
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { medidas.clear(); desenhar(); });
+    // Quando a Montserrat acabar de carregar, as medidas mudam: volta a desenhar (e a arrumar o símbolo).
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { medidas.clear(); sim = null; desenhar(); });
     let t = null;
     window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(desenhar, 200); });
     return {
-      mostrar(p) { palavras = p || []; desenhar(); },
+      mostrar(p, m) { palavras = p || []; if (m > 0) meta = m; desenhar(); },
+      modo(m) {
+        m = m === 'simbolo' ? 'simbolo' : 'nuvem';
+        if (m === modo) return;
+        modo = m; z = 1; fx = 0.5; fy = 0.5;
+        desenhar();
+      },
       desenhar: desenhar,
       zoom(f) { zoomEm(f, W / 2, H / 2, true); esconderDica(); },
       verTudo() { verTudo(true); }
     };
+  }
+  // Interruptor Nuvem / Símbolo (cada pessoa escolhe; fica lembrado neste dispositivo).
+  function ligarModo(el, nuvem) {
+    const bt = el.querySelector('.interruptor');
+    let m = lerLocal('nuvem-modo', 'nuvem') === 'simbolo' ? 'simbolo' : 'nuvem';
+    const aplicar = (novo) => {
+      m = novo;
+      bt.setAttribute('aria-checked', m === 'simbolo' ? 'true' : 'false');
+      el.classList.toggle('simbolo', m === 'simbolo');
+      gravarLocal('nuvem-modo', m);
+      nuvem.modo(m);
+    };
+    bt.addEventListener('click', () => aplicar(m === 'simbolo' ? 'nuvem' : 'simbolo'));
+    el.querySelectorAll('[data-m]').forEach((s) => s.addEventListener('click', () => aplicar(s.dataset.m)));
+    aplicar(m);
+    return { alternar() { aplicar(m === 'simbolo' ? 'nuvem' : 'simbolo'); } };
+  }
+  // Barra de 0 a 100% do símbolo.
+  function mostrarProgresso(el, p) {
+    el.hidden = !p;
+    if (!p) return;
+    const completo = p.pct >= 1;
+    el.classList.toggle('completo', completo);
+    el.querySelector('.prog-pct').textContent = Math.floor(p.pct * 100) + '%';
+    el.querySelector('.prog-rot').textContent = completo ? 'Símbolo revelado!' : 'O que vai aparecer?';
+    el.querySelector('.prog-barra i').style.width = (p.pct * 100).toFixed(1) + '%';
   }
   const totalTexto = (palavras) => {
     const total = palavras.reduce((s, p) => s + p.n, 0);
@@ -525,7 +771,8 @@
     };
 
     // A nuvem atualiza de 12 a 18 s (só com a página visível), para 200 telemóveis não sobrecarregarem o Google.
-    const nuvem = criarNuvem($('p-nuvem'), $('p-vazio'), null, { minFs: 13, toque: true, dica: (window.matchMedia && matchMedia('(pointer: coarse)').matches ? 'Afasta dois dedos para ampliar' : 'Ctrl + roda do rato para ampliar') });
+    const nuvem = criarNuvem($('p-nuvem'), $('p-vazio'), null, { minFs: 13, toque: true, aoProgresso: (p) => mostrarProgresso($('p-progresso'), p), dica: (window.matchMedia && matchMedia('(pointer: coarse)').matches ? 'Afasta dois dedos para ampliar' : 'Ctrl + roda do rato para ampliar') });
+    ligarModo($('p-modo'), nuvem);
     let ultimo = '', aCarregar = false, timer = null;
     function aplicarNuvem(d) {
       const j = JSON.stringify(d);
@@ -535,7 +782,7 @@
       if (fechado !== !d.aberto) { fechado = !d.aberto; aplicarEstado(); }
       if (d.ronda && d.ronda !== ronda) mudarRonda(d.ronda);
       $('p-total').textContent = totalTexto(d.palavras);
-      nuvem.mostrar(d.palavras);
+      nuvem.mostrar(d.palavras, d.meta);
     }
     async function atualizarNuvem() {
       if (aCarregar || !pronto) return;
